@@ -32,6 +32,14 @@
     updated: '最近更新'
   };
 
+  // 「按订单」视图的排序项：与谷子款排序分开记，互不影响
+  var ORDER_SORT_LABELS = {
+    order_date: '订单日期',
+    paid: '实付金额',
+    qty: '件数',
+    name: '订单名'
+  };
+
   // ---- 运行时状态 ----
 
   var state = null;     // 见 resetState()
@@ -45,6 +53,7 @@
       view: 'goods',                 // 'goods' | 'order'
       keyword: '',
       sort: 'purchase_time',
+      orderSort: 'order_date',
       filters: { ip: [], char: [], type: [], status: [], channel: [], price: [], bag: [], loc: [] },
       enums: {},
       batchMode: false,
@@ -232,7 +241,7 @@
       btns[i].classList.toggle('is-active', isOn);
       btns[i].setAttribute('aria-selected', isOn ? 'true' : 'false');
     }
-    dom.sortBtn.innerHTML = '排序：' + UI.esc(SORT_LABELS[state.sort]) + ' <span class="caret">▾</span>';
+    dom.sortBtn.innerHTML = '排序：' + UI.esc((state.view === 'order' ? ORDER_SORT_LABELS[state.orderSort] : SORT_LABELS[state.sort]) || '默认') + ' <span class="caret">▾</span>';
     updateFilterIndicator();
   }
 
@@ -367,17 +376,17 @@
       else (groups[p.order_id] = groups[p.order_id] || []).push(p);
     });
 
-    var blocks = [];
-    // 正式订单：按 order_date 倒序
-    var orderList = (m.orders || []).slice().sort(function (a, b) {
-      return String(b.order_date || '').localeCompare(String(a.order_date || ''));
-    });
-    orderList.forEach(function (o) {
-      // 空订单（未关联谷子）也显示：录了实付即算入账单
+    // 正式订单：按工具栏所选的排序口径排（默认订单日期新→旧）
+    var rows = (m.orders || []).map(function (o) {
       var items = filterItems(groups[o.id] || []);
-      blocks.push(orderCardHTML(o, items));
+      var paid = num(o.paid_total);
+      var qty = items.reduce(function (a, p) { return a + num(p.quantity); }, 0);
+      return { order: o, items: items, paid: paid, qty: qty };
     });
-    // 散买
+    rows = sortOrderRows(rows);
+
+    var blocks = rows.map(function (r) { return orderCardHTML(r.order, r.items); });
+    // 散买固定排最后
     var looseItems = filterItems(loose);
     if (looseItems.length) blocks.push(orderCardHTML(null, looseItems));
 
@@ -391,6 +400,25 @@
       return;
     }
     dom.list.innerHTML = blocks.join('');
+  }
+
+  /** 订单行排序：订单日期（新→旧）/ 实付金额（高→低）/ 件数（多→少）/ 订单名（拼音序） */
+  function sortOrderRows(rows) {
+    var key = state.orderSort || 'order_date';
+    function byDate(a, b) {
+      return String(b.order.order_date || '').localeCompare(String(a.order.order_date || ''));
+    }
+    function byId(a, b) { return Number(b.order.id) - Number(a.order.id); }
+    var arr = rows.slice();
+    arr.sort(function (a, b) {
+      if (key === 'paid') return (b.paid - a.paid) || byDate(a, b) || byId(a, b);
+      if (key === 'qty') return (b.qty - a.qty) || byDate(a, b) || byId(a, b);
+      if (key === 'name') {
+        return String(a.order.order_name || '').localeCompare(String(b.order.order_name || ''), 'zh-Hans-CN') || byDate(a, b);
+      }
+      return byDate(a, b) || byId(a, b);
+    });
+    return arr;
   }
 
   function filterItems(items) {
@@ -466,7 +494,15 @@
     var thumb = e.target.closest('.order-thumb');
     if (thumb) { navigate('#/goods/detail?id=' + thumb.dataset.gid); return; }
     var ocard = e.target.closest('.order-card');
-    if (ocard && ocard.dataset.oid) { navigate('#/order/edit?id=' + ocard.dataset.oid); return; }
+    if (ocard && ocard.dataset.oid) {
+      navigate('#/order/edit?id=' + ocard.dataset.oid + '&ref=' + encodeURIComponent(libHash('order')));
+      return;
+    }
+  }
+
+  /** 本页当前视图的 hash（带 view 参数）：作为跳转来源，返回时能还原到同一视图 */
+  function libHash(view) {
+    return '#/library?view=' + (view || state.view || 'goods');
   }
 
   function onDown(e) {
@@ -718,15 +754,20 @@
   // ---- 排序菜单 ----
 
   function openSortSheet() {
-    var bodyHTML = '<div class="opt-list">' + Object.keys(SORT_LABELS).map(function (key) {
-      return '<button type="button" class="opt-row' + (state.sort === key ? ' is-on' : '') + '" data-sort="' + key + '">' +
-        '<span>' + UI.esc(SORT_LABELS[key]) + '</span><span class="opt-check">✓</span></button>';
-    }).join('') + '</div>';
+    var isOrder = state.view === 'order';
+    var labels = isOrder ? ORDER_SORT_LABELS : SORT_LABELS;
+    var current = isOrder ? state.orderSort : state.sort;
+    var bodyHTML = '<div class="opt-list">' + Object.keys(labels).map(function (key) {
+      return '<button type="button" class="opt-row' + (current === key ? ' is-on' : '') + '" data-sort="' + key + '">' +
+        '<span>' + UI.esc(labels[key]) + '</span><span class="opt-check">✓</span></button>';
+    }).join('') + '</div>' +
+      (isOrder ? '<p class="hint">「散买（未归入订单）」始终排在最后。</p>' : '');
     var ref = UI.sheet({ title: '排序方式', bodyHTML: bodyHTML });
     ref.body.addEventListener('click', function (e) {
       var b = e.target.closest('[data-sort]');
       if (!b) return;
-      state.sort = b.dataset.sort;
+      if (isOrder) state.orderSort = b.dataset.sort;
+      else state.sort = b.dataset.sort;
       ref.close();
       closeOpened();
       renderToolbar();
@@ -885,7 +926,7 @@
 
     on(filterEl, 'click', openFilterSheet);
     on(addEl, 'click', function () {
-      if (state.view === 'order') navigate('#/order/edit?mode=new');
+      if (state.view === 'order') navigate('#/order/edit?mode=new&ref=' + encodeURIComponent(libHash('order')));
       else navigate('#/goods/edit?mode=add');
     });
   }
@@ -930,6 +971,10 @@
 
   function mount(container, ctx) {
     resetState();
+    // 支持 ?view=order 直达「按订单」视图（从订单页返回时还原进来时的位置）
+    var q = new URLSearchParams(ctx && ctx.query || '');
+    var v = q.get('view');
+    if (v === 'order' || v === 'goods') state.view = v;
     dom = { container: container, ctx: ctx };
     container.innerHTML = skeletonHTML();
     ctx.setTitle('收藏库');

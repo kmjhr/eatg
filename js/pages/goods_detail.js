@@ -478,7 +478,7 @@
       if (a === 'status') { openStatusSheet(); return; }
       if (a === 'add-purchase') { go('#/goods/edit?mode=edit&id=' + state.goodsId + '&newp=1'); return; }
       if (a === 'edit-purchase') { go('#/goods/edit?mode=edit&id=' + state.goodsId + '&pid=' + act.dataset.pid); return; }
-      if (a === 'goto-order') { go('#/order/edit?id=' + act.dataset.oid); return; }
+      if (a === 'goto-order') { goOrder('id=' + act.dataset.oid); return; }
       if (a === 'toggle-bag') { toggleBag(act.dataset.pid); return; }
       if (a === 'toggle-loc') { toggleLoc(act.dataset.pid); return; }
       if (a === 'del-purchase') { doDeletePurchase(Number(act.dataset.pid)); return; }
@@ -513,6 +513,16 @@
     else global.location.hash = hash;
   }
 
+  /** 本页 hash：作为跳转来源，订单保存/返回时回到本谷子详情 */
+  function selfHash() {
+    return '#/goods/detail?id=' + state.goodsId;
+  }
+
+  /** 带来源地跳订单页 */
+  function goOrder(hashParams) {
+    go('#/order/edit?' + hashParams + '&ref=' + encodeURIComponent(selfHash()));
+  }
+
   // ---- 加入订单（合单）：谷子库 → 选择已有订单 / 新建，自动带入订单编辑页 ----
 
   function openJoinOrderSheet() {
@@ -541,7 +551,7 @@
       // 已有未关联订单的购入记录 → 直接并入（不新增记录）；没有则走订单编辑页预填
       var pendings = state.purchases.filter(function (p) { return p.order_id == null; });
       if (pendings.length) openMergePickSheet(oid, pendings);
-      else go('#/order/edit?id=' + oid + '&add_gid=' + state.goodsId);
+      else goOrder('id=' + oid + '&add_gid=' + state.goodsId);
     });
     ref.foot.addEventListener('click', function (e) {
       if (e.target.closest('[data-act="close"]')) ref.close();

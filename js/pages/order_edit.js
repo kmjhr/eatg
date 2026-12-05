@@ -79,6 +79,7 @@
       orderImage: null,
       preAddGid: null,
       preAddApplied: false,
+      ref: null,            // 来源页 hash：从哪进来就回哪去（如 #/library?view=order、#/goods/detail?id=3）
       salesByPid: {}       // purchase_item_id → 卖出记录[]（未知池回款计算用）
     };
   }
@@ -92,6 +93,9 @@
     state.isNew = !hasId;
     var addGid = params.get('add_gid');
     state.preAddGid = (addGid != null && addGid !== '' && isFinite(Number(addGid))) ? Number(addGid) : null;
+    var ref = params.get('ref');   // URLSearchParams 已解码
+    state.ref = ref || null;
+    if (state.ref && state.ref.charAt(0) !== '#') state.ref = '#' + state.ref;
 
     return Promise.all([S.getAll('goods'), S.getAll('enums'), S.getAll('purchase_items'), S.getAll('sale_items')]).then(function (r) {
       state.goodsList = r[0] || [];
@@ -1196,7 +1200,7 @@
     setBusy(true);
     persistOrder().then(function () {
       UI.toast('已保存', 'success');
-      go('#/orders');
+      goBack();
     }).catch(function (err) {
       setBusy(false);
       if (!(err && err.expected)) console.error('[EATG] 订单保存失败', err);
@@ -1223,7 +1227,7 @@
         return S.bulk(['orders', 'purchase_items'], ops).then(function () { return refreshAggs(Object.keys(affected)); });
       }).then(function () {
         UI.toast('已删除订单', 'success');
-        go('#/orders');
+        goBack();
       }).catch(function (err) {
         if (!(err && err.expected)) console.error('[EATG] 删除订单失败', err);
         UI.toast('删除失败：' + (err && err.message || err), 'error');
@@ -1234,6 +1238,13 @@
   function go(hash) {
     if (EATG.app && EATG.app.navigate) EATG.app.navigate(hash);
     else global.location.hash = hash;
+  }
+
+  /** 退出订单：优先回到进来时的页面（谷子库「按订单」、谷子详情、订单列表） */
+  function goBack() {
+    if (state && state.ref && EATG.app && EATG.app.backTo) { EATG.app.backTo(state.ref); return; }
+    if (global.history && global.history.length > 1) { global.history.back(); return; }
+    go('#/library?view=order');
   }
 
   // ---- 挂载 / 卸载 ----
@@ -1274,6 +1285,11 @@
     state = null;
   }
 
-  EATG.pages['order/edit'] = { key: 'order/edit', mount: mount, unmount: unmount };
+  EATG.pages['order/edit'] = {
+    key: 'order/edit',
+    mount: mount,
+    unmount: unmount,
+    getBackHash: function () { return (state && state.ref) || null; }
+  };
 
 })(window);

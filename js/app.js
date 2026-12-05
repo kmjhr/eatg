@@ -58,6 +58,11 @@
   function restoreScroll() {
     var k = navKey(lastNav.key, lastNav.query);
     var y = scrollMemory[k];
+    // 返回时 hash 可能多带查询参数（如 #/library?view=order 回到原本无参的列表页）→ 退回按页面 key 的记忆
+    if (y == null) {
+      var base = navKey(lastNav.key, '');
+      if (scrollMemory[base] != null) { y = scrollMemory[base]; k = base; }
+    }
     if (y != null && y > 0) {
       scrollMemory[k] = null;
       global.scrollTo(0, y);
@@ -153,6 +158,22 @@
   function navigate(hash) {
     if (global.location.hash === hash) render();
     else global.location.hash = hash;
+  }
+
+  /** 回到来源页：替换当前历史条目后重渲染，不新增历史（避免返回打转） */
+  function backTo(hash) {
+    if (!hash) return false;
+    var target = hash.charAt(0) === '#' ? hash : '#' + hash;
+    if (target === global.location.hash) { render(); return true; }
+    try {
+      if (global.history && global.history.replaceState) {
+        global.history.replaceState(null, '', target);
+        render();
+        return true;
+      }
+    } catch (err) { /* replaceState 失败则退回 hash 赋值 */ }
+    global.location.hash = target;
+    return true;
   }
 
   /** 路由渲染 */
@@ -334,6 +355,9 @@
 
     if (dom.navBack) {
       dom.navBack.addEventListener('click', function () {
+        // 页面可声明来源页（如订单从「按订单」视图进入、谷子详情进入），优先回到来源
+        var src = currentPage && currentPage.getBackHash ? currentPage.getBackHash() : null;
+        if (src && backTo(src)) return;
         if (global.history.length > 1) global.history.back();
         else global.location.hash = '#/' + DEFAULT_ROUTE;
       });
@@ -381,6 +405,7 @@
     EATG.app = {
       render: render,
       navigate: navigate,
+      backTo: backTo,
       routes: ROUTES,
       tabs: TAB_ROUTES,
       parseHash: parseHash,

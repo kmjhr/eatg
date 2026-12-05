@@ -30,6 +30,7 @@
   function money(c) { return U.fmtMoney(c, 'CNY'); }
 
   var TIME_OPTIONS = [['', '全部时间'], ['7', '近7天'], ['30', '近30天'], ['90', '近90天'], ['365', '近一年']];
+  var SORT_OPTIONS = [['date', '日期 ↓'], ['paid', '实付 ↓'], ['qty', '件数 ↓'], ['name', '订单名']];
 
   function resetState() {
     state = {
@@ -40,6 +41,7 @@
       salesByPid: {},
       enums: { channel: [] },
       filters: { channel: '', time: '' },
+      sort: 'date',
       selectMode: false,
       selected: {}
     };
@@ -105,9 +107,24 @@
     return diff >= -1 && diff <= days;
   }
   function filtered() {
-    return state.orders.filter(inChannel).filter(inTime).slice().sort(function (a, b) {
+    var list = state.orders.filter(inChannel).filter(inTime).slice();
+    var key = state.sort || 'date';
+    function byDate(a, b) {
       return String(b.order_date || '').localeCompare(String(a.order_date || '')) || (Number(b.id) - Number(a.id));
+    }
+    list.sort(function (a, b) {
+      if (key === 'paid') {
+        return (orderStats(b).paid - orderStats(a).paid) || byDate(a, b);
+      }
+      if (key === 'qty') {
+        return (orderStats(b).count - orderStats(a).count) || byDate(a, b);
+      }
+      if (key === 'name') {
+        return String(a.order_name || '').localeCompare(String(b.order_name || ''), 'zh-Hans-CN') || byDate(a, b);
+      }
+      return byDate(a, b);
     });
+    return list;
   }
 
   // ---- 数据加载 ----
@@ -144,9 +161,13 @@
     var tOpts = TIME_OPTIONS.map(function (t) {
       return '<option value="' + t[0] + '"' + (state.filters.time === t[0] ? ' selected' : '') + '>' + t[1] + '</option>';
     }).join('');
+    var sOpts = SORT_OPTIONS.map(function (s) {
+      return '<option value="' + s[0] + '"' + (state.sort === s[0] ? ' selected' : '') + '>' + s[1] + '</option>';
+    }).join('');
     return '<div class="order-filter">' +
       '<select id="f-channel" class="input order-filter-sel">' + chOpts + '</select>' +
       '<select id="f-time" class="input order-filter-sel">' + tOpts + '</select>' +
+      '<select id="f-sort" class="input order-filter-sel">' + sOpts + '</select>' +
       '<button type="button" class="tool-btn" data-act="batch">' + (state.selectMode ? '取消' : '批量') + '</button>' +
       '</div>';
   }
@@ -321,7 +342,7 @@
         var act = e.target.closest('[data-act]');
         if (act) {
           var a = act.dataset.act;
-          if (a === 'add') { go('#/order/edit?mode=new'); return; }
+          if (a === 'add') { goOrder('mode=new'); return; }
           if (a === 'batch') { if (state.selectMode) exitBatch(); else { state.selectMode = true; state.selected = {}; render(); } return; }
           if (a === 'exit') { exitBatch(); return; }
           if (a === 'all') {
@@ -340,20 +361,27 @@
             else state.selected[oid] = true;
             render();
           } else {
-            go('#/order/edit?id=' + card.dataset.oid);
+            goOrder('id=' + card.dataset.oid);
           }
         }
       });
     }
     var chSel = dom.container.querySelector('#f-channel');
     var tSel = dom.container.querySelector('#f-time');
+    var sSel = dom.container.querySelector('#f-sort');
     on(chSel, 'change', function () { state.filters.channel = chSel.value; renderList(); });
     on(tSel, 'change', function () { state.filters.time = tSel.value; renderList(); });
+    on(sSel, 'change', function () { state.sort = sSel.value; renderList(); });
   }
 
   function go(hash) {
     if (EATG.app && EATG.app.navigate) EATG.app.navigate(hash);
     else global.location.hash = hash;
+  }
+
+  /** 进订单编辑时带上来源，保存/返回后回到订单列表 */
+  function goOrder(params) {
+    go('#/order/edit?' + params + '&ref=' + encodeURIComponent('#/orders'));
   }
 
   // ---- 挂载 / 卸载 ----
@@ -362,7 +390,7 @@
     resetState();
     dom = { container: container, ctx: ctx };
     ctx.setTitle('订单');
-    ctx.setBack(false);
+    ctx.setBack(true);
     ctx.setActiveTab('library');
     if (ctx.navActions) {
       ctx.navActions.innerHTML = '<button type="button" class="icon-btn icon-btn--accent" id="order-add" aria-label="新增订单">＋</button>';
@@ -375,7 +403,7 @@
       render();
       if (ctx && ctx.restoreScroll) ctx.restoreScroll();
       var addBtn = ctx.navActions ? ctx.navActions.querySelector('#order-add') : null;
-      on(addBtn, 'click', function () { go('#/order/edit?mode=new'); });
+      on(addBtn, 'click', function () { goOrder('mode=new'); });
     }, function (err) {
       if (!(err && err.expected)) console.error('[EATG] 订单列表加载失败', err);
       UI.toast('加载失败：' + (err && err.message || err), 'error');
@@ -390,6 +418,11 @@
     state = null;
   }
 
-  EATG.pages['orders'] = { key: 'orders', mount: mount, unmount: unmount };
+  EATG.pages['orders'] = {
+    key: 'orders',
+    mount: mount,
+    unmount: unmount,
+    getBackHash: function () { return '#/library?view=order'; }
+  };
 
 })(window);

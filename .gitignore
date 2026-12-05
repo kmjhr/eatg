@@ -1,0 +1,8 @@
+# 本地一次性调试脚本（不入库）
+fix_*.py
+patch_*.py
+validate_json.py
+
+# 系统/编辑器
+Thumbs.db
+.DS_Store

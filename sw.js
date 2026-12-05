@@ -6,7 +6,7 @@
    ========================================================================== */
 'use strict';
 
-var CACHE = 'eatg-shell-v66';
+var CACHE = 'eatg-shell-v67';
 var PRECACHE = [
   './',
   './index.html',
@@ -20,6 +20,7 @@ var PRECACHE = [
   './js/reminder.js',
   './js/gallery_import.js',
   './js/batch_scan.js',
+  './js/vision.js',
   './js/dev_seed.js',
   './js/pages/library.js',
   './js/pages/goods_edit.js',

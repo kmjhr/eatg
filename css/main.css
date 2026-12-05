@@ -1299,15 +1299,17 @@ html[data-theme='dark'] .market-price { color: var(--accent); }
 .order-filter {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;      /* 渠道/时间/排序 + 批量：窄屏换行不挤 */
   gap: 8px;
   margin-bottom: 12px;
 }
 .order-filter-sel {
-  flex: 1 1 0;
+  flex: 1 1 88px;
   height: 36px;
   min-width: 0;
   padding: 0 8px;
   font-size: 13px;
+  text-overflow: ellipsis;
 }
 .order-filter .tool-btn { flex: 0 0 auto; height: 36px; }
 
